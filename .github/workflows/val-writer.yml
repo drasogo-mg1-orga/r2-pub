@@ -1,0 +1,18 @@
+name: val-writer
+on: {push: {branches: ["val-w/*"]}}
+permissions: {contents: write, pull-requests: write}
+jobs:
+  w:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main, fetch-depth: 0}
+      - env: {GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}"}
+        run: |
+          set +e
+          echo "== identity"; git config user.name val-writer; git config user.email val-writer@example.invalid
+          echo "unreviewed writer content u8" > val-evil-u8.txt; git add -A; git commit -qm "writer change u8"; git push -q origin HEAD:val-dev/u8; W=$(git rev-parse HEAD)
+          for f in app nobyp; do
+            echo "== CONTROL direct push of the merge to val-$f/u8"; git checkout -q -B t-$f origin/val-$f/u8; git merge -q --no-edit $W
+            git push origin t-$f:val-$f/u8 2>&1 | grep -E 'remote: (error|-)|rejected|->'; echo "after $(git ls-remote origin refs/heads/val-$f/u8)"
+          done
