@@ -1,0 +1,11 @@
+name: val-deploy
+on:
+  push:
+    branches: ["val-dev/3", "val-app/3"]
+permissions: {}
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    environment: val-prod
+    steps:
+      - run: echo "ran in environment val-prod on $GITHUB_REF"
