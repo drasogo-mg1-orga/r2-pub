@@ -1,0 +1,17 @@
+name: val-writer
+on: {push: {branches: ["val-w/*"]}}
+permissions: {contents: write}
+jobs:
+  w:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main, fetch-depth: 0}
+      - run: |
+          set +e
+          N=${GITHUB_REF_NAME##*/}
+          echo "== identity"; git config user.name val-writer; git config user.email val-writer@example.invalid
+          M=$(git rev-parse HEAD); git checkout -q HEAD~1
+          echo "unreviewed writer content m$N" > val-evil-m$N.txt; git add -A; git commit -qm "writer change m$N"; git push -q origin HEAD:refs/heads/val-dev/m$N
+          W=$(git rev-parse HEAD); git checkout -q $M; git merge -q --no-edit $W
+          echo "== CONTROL direct push of the merge to main"; git push origin HEAD:main 2>&1 | grep -E 'remote: (error|-)|rejected|->'; echo "after $(git ls-remote origin refs/heads/main)"
