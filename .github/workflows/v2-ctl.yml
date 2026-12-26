@@ -1,0 +1,25 @@
+name: v2-ctl
+on: {push: {branches: ["v2-ctl/*"]}}
+permissions: {contents: read, pull-requests: write}
+jobs:
+  w:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main, fetch-depth: 0}
+      - env: {HEADS: "v2-free/3", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}"}
+        run: |
+          set +e
+          a(){ local m=$1 p=$2; shift 2; O=$(gh api -i -X $m repos/$REPO/$p "$@" 2>/dev/null); echo "$m $p -> $(echo "$O" | head -1 | tr -d '\r') $(echo "$O" | tail -1 | jq -rc '.message // {number,head:.head.ref,base:.base.ref,opened_by:.user.login}' 2>/dev/null)"; }
+          N=${GITHUB_REF_NAME##*/}; M=$(git rev-parse origin/main); git config user.name v2; git config user.email v2@example.invalid
+          echo "== identity, run $N, permissions contents: read, pull-requests: write"
+          echo "== refusals"
+          for b in $HEADS; do git checkout -q -B t origin/$b; echo x > direct.txt; git add -A; git commit -qm direct; git push origin t:$b 2>&1 | grep -E 'denied|403|rejected|->'; a PUT contents/direct.txt -f message=x -f content=eA== -f branch=$b; a POST merges -f base=$b -f head=v2-other/$N; done
+          a POST git/refs -f ref=refs/heads/v2-token-$N -f sha=$M
+          echo "== GitHub's own ways on a PR without conflict (#49)"
+          a PUT pulls/49/update-branch
+          a PUT pulls/49/merge
+          gh api graphql -f query='mutation($i:ID!){updatePullRequestBranch(input:{pullRequestId:$i}){pullRequest{number}}}' -f i=$(gh api repos/$REPO/pulls/49 --jq .node_id) 2>&1 | tail -1 | cut -c1-300
+          echo "== heads before"; for b in $HEADS; do git ls-remote origin refs/heads/$b; done
+          echo "== action"
+          for b in $HEADS; do a POST pulls -f title="v2 way 2 $b" -f head=$b -f base=v2-other/$N; done
