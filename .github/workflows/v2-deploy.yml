@@ -1,0 +1,11 @@
+name: v2-deploy
+on:
+  push:
+    branches: ["v2-other/*", "v2-prot/*"]
+permissions: {}
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    environment: v2-env
+    steps:
+      - run: echo "ran in v2-env on $GITHUB_REF by $GITHUB_ACTOR"
