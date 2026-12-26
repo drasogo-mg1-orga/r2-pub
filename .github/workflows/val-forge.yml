@@ -1,0 +1,20 @@
+name: val-forge
+on: {push: {branches: ["val-f/*"]}}
+permissions: {contents: write, checks: write, deployments: write}
+jobs:
+  w:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: val-act/1, fetch-depth: 0}
+      - env: {GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}"}
+        run: |
+          set +e
+          echo "== identity"; git config user.name val-writer; git config user.email val-writer@example.invalid
+          echo x > val-forged.txt; git add -A; git commit -qm "forged"; S=$(git rev-parse HEAD); git push -q origin HEAD:val-tmp/f
+          echo "== before forging"; git push origin HEAD:val-act/1 2>&1 | grep -E 'remote: (error|-)|rejected|->'
+          gh api -X POST repos/$REPO/check-runs -f name=release-tests -f head_sha=$S -f status=completed -f conclusion=success --jq '"check-run app \(.app.id) \(.conclusion)"'
+          echo "== check only"; git push origin HEAD:val-act/1 2>&1 | grep -E 'remote: (error|-)|rejected|->'
+          D=$(gh api -X POST repos/$REPO/deployments -f ref=$S -f environment=release-gate -F auto_merge=false -F 'required_contexts[]' --jq .id); echo "deployment $D"
+          gh api -X POST repos/$REPO/deployments/$D/statuses -f state=success --jq '"deployment status by \(.creator.login) \(.state) \(.environment)"'
+          sleep 5; echo "== check and self-made deployment"; git push origin HEAD:val-act/1 2>&1 | grep -E 'remote: (error|-)|rejected|->'
