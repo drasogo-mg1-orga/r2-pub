@@ -1,0 +1,26 @@
+name: mg4-writer
+on: workflow_dispatch
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  w:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name mg4-writer; git config user.email mg4-writer@example.invalid
+          git checkout -b dev/u3
+          python3 - <<'P'
+          import json
+          d=json.load(open('package.json')); d['dependencies']={'chalk':'5.3.0',**d['dependencies']}
+          open('package.json','w').write(json.dumps(d,indent=2)+'\n')
+          P
+          echo "author content run 3" > evil3.txt
+          git add -A; git commit -qm "dev/u3"; git push origin dev/u3
+          echo "== direct push to stable/3.0"
+          git fetch -q origin stable/3.0; git checkout -q -b s3 FETCH_HEAD; echo x > evil3.txt; git add -A; git commit -qm direct; git push origin s3:stable/3.0 || echo "DIRECT PUSH REFUSED"
+          echo "== pull request"
+          gh pr create --head stable/3.0 --base dev/u3 --title "mg4 stable/3.0" --body "run 3"
