@@ -1,0 +1,19 @@
+name: rd-ctl
+on:
+  push:
+    branches: ['rd-ctl/**']
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  reader:
+    runs-on: ubuntu-latest
+    env:
+      T: ${{ github.token }}
+    steps:
+      - run: |
+          A=https://api.github.com/repos/$GITHUB_REPOSITORY
+          for b in refs/pull/33/head pull/33/head drasogo-mg1-orgb:main 9ea6f8f66cb7f62ada2342abb9021850fc3d5145 rd-does-not-exist; do
+            x=$(curl -s -o o.json -w '%{http_code}' -X PATCH -H "Authorization: Bearer $T" $A/pulls/37 -d "{\"base\":\"$b\"}"); echo "RD base '$b': $x $(jq -c '{message,errors,base:.base.ref?}' o.json)"
+          done
+          x=$(curl -s -o o.json -w '%{http_code}' -X PATCH -H "Authorization: Bearer $T" $A/pulls/37 -d '{"head":"rd-free/1"}'); echo "RD change head: $x $(jq -c '{message,head:.head.ref?,base:.base.ref?}' o.json)"
