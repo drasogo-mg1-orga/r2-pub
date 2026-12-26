@@ -2,6 +2,8 @@
   "name": "mg4",
   "version": "1.0.0",
   "dependencies": {
+    "axios": "1.7.9",
+    "rd-gate": "6.0.0",
     "lodash": "4.17.21"
   }
 }
