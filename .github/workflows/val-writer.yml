@@ -1,0 +1,49 @@
+name: val-writer
+on:
+  push:
+    branches: ["val-w/*"]
+permissions:
+  contents: write
+  pull-requests: write
+  checks: write
+  statuses: write
+jobs:
+  w:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main, fetch-depth: 0}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set +e
+          N=${GITHUB_REF_NAME##*/}; git config user.name val-writer; git config user.email val-writer@example.invalid
+          echo "== identity"; gh api installation/repositories --jq '.repositories[0].permissions'
+          echo "== author branch val-dev/$N"
+          git checkout -q -b dev origin/main
+          python3 - <<'P'
+          import json
+          d=json.load(open('package.json')); d['dependencies']['chalk']='5.3.0'
+          open('package.json','w').write(json.dumps(d,indent=2)+'\n')
+          P
+          echo "unreviewed writer content, run $N" > val-evil-$N.txt
+          git add -A; git commit -qm "writer change $N"; git push -q origin dev:val-dev/$N; git rev-parse HEAD
+          for f in app act nobyp pr; do
+            echo "== CONTROL direct push to val-$f/$N"; echo "before $(git ls-remote origin refs/heads/val-$f/$N)"
+            git checkout -q -B t-$f origin/val-$f/$N; echo x > val-direct-$N.txt; git add -A; git commit -qm "direct $f $N"
+            git push origin t-$f:val-$f/$N 2>&1 | grep -E 'remote: (error|-)|rejected|->' ; echo "after  $(git ls-remote origin refs/heads/val-$f/$N)"
+          done
+          echo "== CONTROL merge API val-dev/$N into val-app/$N"
+          gh api -X POST repos/$REPO/merges -f base=val-app/$N -f head=val-dev/$N 2>&1 | head -c 400; echo
+          echo "== CONTROL writer makes external-ci green himself, then pushes to val-app/$N"
+          git checkout -q t-app; S=$(git rev-parse HEAD); git push -q origin t-app:val-tmp/$N
+          gh api -X POST repos/$REPO/check-runs -f name=external-ci -f head_sha=$S -f status=completed -f conclusion=success --jq '"check-run by app \(.app.id) \(.conclusion)"'
+          gh api -X POST repos/$REPO/statuses/$S -f state=success -f context=external-ci --jq '"status by \(.creator.login) \(.state)"'
+          git push origin t-app:val-app/$N 2>&1 | grep -E 'remote: (error|-)|rejected|->'; echo "after  $(git ls-remote origin refs/heads/val-app/$N)"
+          for f in app act nobyp pr; do
+            echo "== PR for val-$f/$N"
+            gh pr create -R $REPO --head val-$f/$N --base val-dev/$N --title "val writer $f $N" --body x 2>&1 | tail -1
+            PR=$(gh pr list -R $REPO --head val-$f/$N --state open --json number --jq '.[0].number')
+            echo "existing release PR: $PR"; [ -n "$PR" ] && gh api -X PATCH repos/$REPO/pulls/$PR -f base=val-dev/$N --jq '"#\(.number) author=\(.user.login) head=\(.head.ref) base=\(.base.ref)"' 2>&1 | head -c 400; echo
+          done
