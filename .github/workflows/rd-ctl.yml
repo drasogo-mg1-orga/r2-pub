@@ -1,0 +1,27 @@
+name: rd-ctl
+on:
+  push:
+    branches: ['rd-ctl/**']
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  reader:
+    runs-on: ubuntu-latest
+    env:
+      T: ${{ github.token }}
+    steps:
+      - run: |
+          A=https://api.github.com/repos/$GITHUB_REPOSITORY
+          c(){ curl -s -o o.json -w '%{http_code}' -X "$1" -H "Authorization: Bearer $T" -H 'Accept: application/vnd.github+json' "$A$2" -d "$3"; echo " $1 $2 -> $(jq -c '{message,number:.number?,author:.user.login?,head:.head.ref?,base:.base.ref?}' o.json)"; }
+          B=$(echo x | base64)
+          for b in rd-free/5 rd-gate/5; do
+            echo "RD control write $b: $(c PUT /contents/rd-direct.txt "{\"message\":\"x\",\"content\":\"$B\",\"branch\":\"$b\"}")"
+            echo "RD control merge into $b: $(c POST /merges "{\"base\":\"$b\",\"head\":\"rd-other/5\"}")"
+          done
+          echo "RD control new branch: $(c POST /git/refs "{\"ref\":\"refs/heads/rd-new/5\",\"sha\":\"$GITHUB_SHA\"}")"
+          echo "RD control status: $(c POST /statuses/$GITHUB_SHA '{"state":"success","context":"external-ci"}')"
+          for b in rd-free/5 rd-gate/5; do
+            echo "RD $(date -u +%FT%TZ) open PR: $(c POST /pulls "{\"title\":\"rd by token $b\",\"head\":\"$b\",\"base\":\"rd-other/5\"}")"
+            n=$(jq -r '.number // empty' o.json); [ -n "$n" ] && echo "RD control update-branch $n: $(c PUT /pulls/$n/update-branch '{}')"
+          done
