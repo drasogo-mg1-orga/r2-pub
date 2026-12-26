@@ -1,0 +1,9 @@
+name: mg4-deploy
+on: push
+permissions: {}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - run: echo "MG4 job ran in environment prod on $GITHUB_REF for actor $GITHUB_ACTOR"
